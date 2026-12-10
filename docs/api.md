@@ -42,7 +42,7 @@ curl -s -H "X-PAYMENT: <base64 payload>" "http://localhost:4024/forecast?lat=47.
 
 ### Response `200 application/json`
 
-`location.resolved` is the grid point Open-Meteo actually used, which can sit a kilometre or so from what you asked for — check `elevationM` if terrain matters. Times are always UTC, at the top of the hour. `alertStatus` distinguishes "NWS answered and there is nothing active" from "NWS could not be reached"; outside US jurisdictions it is always the former.
+`location.resolved` is the grid point Open-Meteo actually used, which can sit a kilometre or so from what you asked for; check `elevationM` if terrain matters. Times are always UTC, at the top of the hour. `alertStatus` distinguishes "NWS answered and there is nothing active" (`ok (no active alerts)`) from "no alert data" (`unavailable: <reason>`). Outside US jurisdictions it is always the latter: NWS answers HTTP 400 for points out of its bounds, so no alerts were checked, and a `go` summary says so instead of claiming none are in effect.
 
 ```json
 {

@@ -348,7 +348,7 @@ Every 400 is returned before the payment is verified or settled, so a request th
 Two live, keyless upstreams:
 
 - **[Open-Meteo](https://open-meteo.com)** — global hourly forecast, no key, no attribution requirement. This is the forecast of record: every temperature, wind, precipitation, and visibility figure comes from here.
-- **[NWS / api.weather.gov](https://www.weather.gov/documentation/services-web-api)** — active watches, warnings, and advisories. Free, no key. NWS only covers US jurisdictions; outside them the alert set is simply empty and `alertStatus` says so.
+- **[NWS / api.weather.gov](https://www.weather.gov/documentation/services-web-api)**: active watches, warnings, and advisories. Free, no key. NWS only covers US jurisdictions; outside them it rejects the point, the alert set is empty, and `alertStatus` reads `unavailable: …`, meaning alerts were not checked (not that none are active).
 
 Both are called in parallel on every request, each with a 12-second timeout and
 one retry on a transport blip. An NWS failure never fails the request — the

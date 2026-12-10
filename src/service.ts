@@ -7,7 +7,8 @@
  *
  * Open-Meteo covers the whole planet and is the forecast of record here. NWS is
  * consulted for active alerts, which only exist inside US jurisdictions; outside
- * them it simply returns an empty set and the response says so. An NWS failure
+ * them it answers HTTP 400 (point out of bounds), so the alert set is empty and
+ * `alertStatus` reports the lookup as unavailable. An NWS failure
  * never fails the request — the forecast is still delivered, with the alert
  * lookup's status reported alongside it.
  */

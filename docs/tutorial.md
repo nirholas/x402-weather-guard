@@ -212,8 +212,11 @@ For `/decision`, read `verdict` first and `reasoning` second. Each breach names
 the factor, the hour it happens, what was forecast, what the limit was, and
 whether it is *blocking* (one is enough for a no-go) or *marginal* (several
 together make it risky). `alertStatus` tells you whether the alert lookup
-actually ran — outside the US it reads `ok (no active alerts)` because NWS has
-no jurisdiction there, not because the sky is clear.
+actually ran. Outside the US it reads `unavailable: NWS responded HTTP 400`,
+because NWS rejects points outside its jurisdiction, and a `go` summary then
+says alerts were not checked for this location rather than that none are in
+effect. An empty `alerts` array only means "no alerts" when `alertStatus`
+starts with `ok`.
 
 `alternativeWindows` never overlaps the window you asked about, so every entry
 is a real reschedule you could propose. `confidence` drops with forecast lead
