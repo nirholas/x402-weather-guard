@@ -1,7 +1,7 @@
 {
   "name": "x402-weather-guard",
   "version": "0.1.0",
-  "description": "Go/no-go weather decisions for plans — forecasts and verdicts from Open-Meteo/NWS, keyless and live",
+  "description": "Agents get hourly forecasts (Open-Meteo, NWS alerts) and go/risky/no-go weather verdicts with alternative windows over x402, paid in USDC on Base or Solana.",
   "license": "Apache-2.0",
   "author": "nirholas <nichxbt@gmail.com>",
   "type": "module",
@@ -31,7 +31,10 @@
     "go-no-go",
     "decision",
     "planning",
-    "drone"
+    "drone",
+    "typescript",
+    "express",
+    "paywall"
   ],
   "scripts": {
     "dev": "tsx src/server.ts",

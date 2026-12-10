@@ -10,7 +10,7 @@ cd x402-weather-guard
 npm install
 ```
 
-Node 18 or newer.
+Node `^22.20.0 || >=24.5.0`.
 
 ## 2. Configure (optional)
 

@@ -326,6 +326,8 @@ Go / risky / no-go verdict for a plan, with reasoning and alternative windows
 
 ## Error codes
 
+Every 400 is returned before the payment is verified or settled, so a request that fails validation is not charged. A 502 comes after settlement.
+
 | HTTP | `error` | Meaning |
 |------|---------|---------|
 | 400 | `invalid_latitude` | `lat` missing or outside -90…90. |
@@ -335,9 +337,11 @@ Go / risky / no-go verdict for a plan, with reasoning and alternative windows
 | 400 | `invalid_start` | `start` is not an ISO-8601 timestamp. |
 | 400 | `invalid_window` | `end` is not after `start`. |
 | 400 | `window_too_long` | The decision window exceeds 72 hours. |
-| 502 | `upstream_error` | Open-Meteo failed or timed out. Nothing settled. |
+| 400 | `invalid_thresholds` | A `thresholds` value is not a finite number, or names a threshold that does not exist. |
+| 400 | `invalid_lookahead` | `lookaheadHours` is not a number. |
+| 502 | `upstream_error` | Open-Meteo failed or timed out. The payment has already settled: there is no refund. |
 | 402 | — | Payment required or rejected. Body carries `accepts` (both rails) and an `error` reason. |
-| 500 | `no_payment_rail_configured` | Server has neither a valid EVM nor Solana payTo. |
+| 503 | `no_payment_rail_configured` | Server has neither a valid EVM nor Solana payTo. |
 
 ## Data source
 

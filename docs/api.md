@@ -140,10 +140,11 @@ curl -s -H "X-PAYMENT: <base64 payload>" "http://localhost:4024/forecast?lat=47.
 
 | HTTP | `error` | When |
 |------|---------|------|
-| 400 | `invalid_latitude` | `lat` missing or outside -90…90. Nothing settled. |
-| 400 | `invalid_longitude` | `lon` missing or outside -180…180. Nothing settled. |
-| 400 | `invalid_hours` | `hours` outside 1…168. Nothing settled. |
-| 502 | `upstream_error` | Open-Meteo failed or timed out. Nothing settled. |
+| 400 | `invalid_latitude` | `lat` missing or outside -90…90. Rejected before payment is taken. |
+| 400 | `invalid_longitude` | `lon` missing or outside -180…180. Rejected before payment is taken. |
+| 400 | `invalid_start` | `start` is not an ISO-8601 timestamp. Rejected before payment is taken. |
+| 400 | `invalid_hours` | `hours` outside 1…168. Rejected before payment is taken. |
+| 502 | `upstream_error` | Open-Meteo failed or timed out. The payment has already settled: there is no refund. |
 | 402 | — | No or invalid `X-PAYMENT`. Body carries `accepts` with both rails. |
 | 502 | `upstream_error` | The upstream data source failed or timed out. |
 
@@ -322,11 +323,13 @@ One `blocking` breach is enough for **no-go**; several `marginal` ones, or any a
 
 | HTTP | `error` | When |
 |------|---------|------|
-| 400 | `invalid_latitude` | `lat` missing or outside -90…90. Nothing settled. |
-| 400 | `unknown_activity` | `activity` is not a built-in profile. Nothing settled. |
-| 400 | `invalid_window` | `end` is not after `start`. Nothing settled. |
-| 400 | `window_too_long` | Window exceeds 72 hours. Nothing settled. |
-| 502 | `upstream_error` | Open-Meteo failed or timed out. Nothing settled. |
+| 400 | `invalid_latitude` | `lat` missing or outside -90…90. Rejected before payment is taken. |
+| 400 | `unknown_activity` | `activity` is not a built-in profile. Rejected before payment is taken. |
+| 400 | `invalid_window` | `end` is not after `start`. Rejected before payment is taken. |
+| 400 | `window_too_long` | Window exceeds 72 hours. Rejected before payment is taken. |
+| 400 | `invalid_thresholds` | A `thresholds` value is not a finite number, or names a threshold that does not exist. Rejected before payment is taken. |
+| 400 | `invalid_lookahead` | `lookaheadHours` is not a number. Rejected before payment is taken. |
+| 502 | `upstream_error` | Open-Meteo failed or timed out. The payment has already settled: there is no refund. |
 | 402 | — | No or invalid `X-PAYMENT`. Body carries `accepts` with both rails. |
 | 502 | `upstream_error` | The upstream data source failed or timed out. |
 

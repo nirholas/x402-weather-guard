@@ -3,8 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>x402-weather-guard — pay-per-call go/no-go weather decisions for AI agents</title>
-<meta name="description" content="Go/no-go weather decisions for plans — forecasts and verdicts from Open-Meteo/NWS, keyless and live Paid per request in USDC on Base or Solana via x402.">
+<title>x402-weather-guard: pay-per-call weather forecasts and go/no-go verdicts for AI agents</title>
+<meta name="description" content="x402-weather-guard is a TypeScript Express service where AI agents buy an hourly forecast with NWS alerts for $0.001, or a go, risky or no-go weather verdict with alternative windows for $0.002, paid with x402 in USDC on Base or Solana.">
+<link rel="canonical" href="https://nirholas.github.io/x402-weather-guard/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="x402-weather-guard">
+<meta property="og:title" content="x402-weather-guard: pay-per-call weather forecasts and go/no-go verdicts for AI agents">
+<meta property="og:description" content="x402-weather-guard is a TypeScript Express service where AI agents buy an hourly forecast with NWS alerts for $0.001, or a go, risky or no-go weather verdict with alternative windows for $0.002, paid with x402 in USDC on Base or Solana.">
+<meta property="og:url" content="https://nirholas.github.io/x402-weather-guard/">
+<meta property="og:image" content="https://nirholas.github.io/x402-weather-guard/og.svg">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="x402-weather-guard: pay-per-call weather forecasts and go/no-go verdicts for AI agents">
+<meta name="twitter:description" content="x402-weather-guard is a TypeScript Express service where AI agents buy an hourly forecast with NWS alerts for $0.001, or a go, risky or no-go weather verdict with alternative windows for $0.002, paid with x402 in USDC on Base or Solana.">
+<meta name="twitter:image" content="https://nirholas.github.io/x402-weather-guard/og.svg">
+<script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "x402-weather-guard",
+  "description": "x402-weather-guard is a TypeScript Express service where AI agents buy an hourly forecast with NWS alerts for $0.001, or a go, risky or no-go weather verdict with alternative windows for $0.002, paid with x402 in USDC on Base or Solana.",
+  "url": "https://nirholas.github.io/x402-weather-guard/",
+  "codeRepository": "https://github.com/nirholas/x402-weather-guard",
+  "programmingLanguage": "TypeScript",
+  "runtimePlatform": "Node.js",
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "author": {
+    "@type": "Person",
+    "name": "nirholas",
+    "url": "https://github.com/nirholas"
+  }
+}</script>
 <style>
   :root {
     --accent: #0052ff;
@@ -61,7 +89,7 @@
   <header>
     <span class="badge">x402 · USDC on Base or Solana</span>
     <h1>x402-weather-guard</h1>
-    <p class="tagline">Hourly forecasts and go/no-go verdicts for real plans. An agent sends a point and a time window, pays $0.002 in USDC, and gets back go, risky, or no-go — with the exact threshold breaches that produced it and alternative windows that would clear the same bar. Global, keyless, live.</p>
+    <p class="tagline">Hourly forecasts and go/no-go verdicts for real plans. An agent sends a point and a time window, pays $0.002 in USDC, and gets back go, risky, or no-go - with the exact threshold breaches that produced it and alternative windows that would clear the same bar. Global, keyless, live.</p>
     <div class="cta">
       <a class="btn btn-primary" href="https://github.com/nirholas/x402-weather-guard">GitHub</a>
       <a class="btn btn-ghost" href="tutorial.md">Tutorial</a>
@@ -158,9 +186,9 @@ const artifact = await res.json(); // purchased artifact, in-response</code></pr
     <ul class="links">
       <li><a href="https://github.com/nirholas/x402-weather-guard">Source on GitHub</a></li>
       <li><a href="tutorial.md">Full tutorial</a> · <a href="api.md">API reference</a> · <a href="agents.md">For AI agents</a></li>
-      <li><a href="https://github.com/nirholas/x402-weather-guard/blob/main/skill.md">skill.md</a> — the agent-facing skill file</li>
-      <li><a href="https://github.com/nirholas/x402-weather-guard/blob/main/public/.well-known/x402">/.well-known/x402</a> — discovery manifest (also served live by the app)</li>
-      <li><a href="https://github.com/nirholas/x402-weather-guard/blob/main/openapi.json">openapi.json</a> — OpenAPI 3.1</li>
+      <li><a href="https://github.com/nirholas/x402-weather-guard/blob/main/skill.md">skill.md</a> - the agent-facing skill file</li>
+      <li><a href="https://github.com/nirholas/x402-weather-guard/blob/main/public/.well-known/x402">/.well-known/x402</a> - discovery manifest (also served live by the app)</li>
+      <li><a href="https://github.com/nirholas/x402-weather-guard/blob/main/openapi.json">openapi.json</a> - OpenAPI 3.1</li>
       <li><a href="https://x402.org">x402 protocol</a> · <a href="https://x402scan.com">x402scan</a></li>
     </ul>
   </section>
