@@ -24,8 +24,11 @@ import {
   BadRequestError,
   decision,
   forecast,
+  parseForecastQuery,
+  planDecision,
   UPSTREAMS,
   UpstreamError,
+  type DecisionInput,
   type Thresholds,
 } from "./service.js";
 
@@ -34,6 +37,35 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, "..");
 const publicDir = join(root, "public");
 
+/** The decision input a POST /decision body describes. */
+function decisionInput(body: Record<string, unknown>): DecisionInput {
+  return {
+    lat: Number(body.lat),
+    lon: Number(body.lon),
+    start: body.start ? String(body.start) : undefined,
+    end: body.end ? String(body.end) : undefined,
+    activity: body.activity ? String(body.activity) : undefined,
+    thresholds:
+      body.thresholds && typeof body.thresholds === "object"
+        ? (body.thresholds as Partial<Thresholds>)
+        : undefined,
+    lookaheadHours: body.lookaheadHours != null ? Number(body.lookaheadHours) : undefined,
+  };
+}
+
+/** Turn a request the handler would refuse into its 400, or null when it is servable. */
+function rejectIfInvalid(check: () => unknown): { status: number; body: unknown } | null {
+  try {
+    check();
+    return null;
+  } catch (err) {
+    if (err instanceof BadRequestError) {
+      return { status: 400, body: { error: err.code, message: err.message } };
+    }
+    throw err;
+  }
+}
+
 /** Paid routes. Anything not listed here is free. */
 const ROUTES: RoutePrices = {
   "GET /forecast": {
@@ -41,12 +73,14 @@ const ROUTES: RoutePrices = {
     description:
       "Hourly weather forecast for a point and window — temperature, precipitation, wind, gusts, cloud, visibility, conditions — plus any active NWS alerts.",
     outputSchema: ROUTE_SCHEMAS["GET /forecast"],
+    validate: (req) => rejectIfInvalid(() => parseForecastQuery(req.query)),
   },
   "POST /decision": {
     price: "$0.002",
     description:
       "Go / no-go / risky verdict for a plan at a point and time window, with the threshold breaches that produced it and alternative windows that would clear the same bar.",
     outputSchema: ROUTE_SCHEMAS["POST /decision"],
+    validate: (req) => rejectIfInvalid(() => planDecision(decisionInput(req.body ?? {}))),
   },
 };
 
@@ -141,7 +175,7 @@ app.get("/profiles", (_req, res) => {
   });
 });
 
-/** Map a service error onto an honest HTTP status. Nothing settles on 4xx/5xx. */
+/** Map a service error onto an honest HTTP status. Input errors are rejected before payment; upstream failures (502) happen after it. */
 function sendError(res: express.Response, err: unknown): void {
   if (err instanceof BadRequestError) {
     res.status(400).json({ error: err.code, message: err.message });
@@ -159,24 +193,9 @@ function sendError(res: express.Response, err: unknown): void {
 
 // Paid: $0.001 — hourly forecast. Artifact returned in this response body.
 app.get("/forecast", async (req, res) => {
-  const lat = Number(req.query.lat);
-  const lon = Number(req.query.lon);
-  const hoursRaw = req.query.hours;
-  const hours = hoursRaw == null ? 24 : Number(hoursRaw);
-  if (!Number.isFinite(hours) || hours < 1 || hours > 168) {
-    res.status(400).json({
-      error: "invalid_hours",
-      message: "Query param 'hours' must be a number between 1 and 168.",
-    });
-    return;
-  }
   try {
-    res.json(
-      await forecast(lat, lon, {
-        hours,
-        start: req.query.start ? String(req.query.start) : undefined,
-      }),
-    );
+    const { lat, lon, hours, start } = parseForecastQuery(req.query);
+    res.json(await forecast(lat, lon, { hours, start }));
   } catch (err) {
     sendError(res, err);
   }
@@ -184,25 +203,8 @@ app.get("/forecast", async (req, res) => {
 
 // Paid: $0.002 — go/no-go verdict. Artifact returned in this response body.
 app.post("/decision", async (req, res) => {
-  const body = (req.body ?? {}) as Record<string, unknown>;
-  const lat = Number(body.lat);
-  const lon = Number(body.lon);
-  const thresholds =
-    body.thresholds && typeof body.thresholds === "object"
-      ? (body.thresholds as Partial<Thresholds>)
-      : undefined;
   try {
-    res.json(
-      await decision({
-        lat,
-        lon,
-        start: body.start ? String(body.start) : undefined,
-        end: body.end ? String(body.end) : undefined,
-        activity: body.activity ? String(body.activity) : undefined,
-        thresholds,
-        lookaheadHours: body.lookaheadHours != null ? Number(body.lookaheadHours) : undefined,
-      }),
-    );
+    res.json(await decision(decisionInput((req.body ?? {}) as Record<string, unknown>)));
   } catch (err) {
     sendError(res, err);
   }

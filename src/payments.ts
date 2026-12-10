@@ -74,6 +74,12 @@ export interface RouteSpec {
   description: string;
   /** Optional JSON-schema-ish hint for what the 200 returns. */
   outputSchema?: Record<string, unknown>;
+  /**
+   * Runs once a payment header is present and before it is verified or settled.
+   * Return a response to reject a request that could never be served, so the
+   * buyer is not charged for it.
+   */
+  validate?: (req: Request) => { status: number; body: unknown } | null;
 }
 
 export type RoutePrices = Record<string, RouteSpec | string>;
@@ -272,6 +278,13 @@ export function paywall(routePrices: RoutePrices, cfg: PaywallConfig): RequestHa
       res
         .status(402)
         .json(challenge(`unsupported network "${payload.network}" — see accepts[] for the rails we take`));
+      return;
+    }
+
+    // ---- reject requests the handler would refuse, before any money moves ----
+    const rejection = spec.validate?.(req);
+    if (rejection) {
+      res.status(rejection.status).json(rejection.body);
       return;
     }
 

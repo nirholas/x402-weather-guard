@@ -179,6 +179,27 @@ export function validateCoords(lat: number, lon: number): void {
   }
 }
 
+/** Everything `GET /forecast` checks about its query string, before any upstream call. */
+export function parseForecastQuery(query: Record<string, unknown>): {
+  lat: number;
+  lon: number;
+  hours: number;
+  start?: string;
+} {
+  const lat = Number(query.lat);
+  const lon = Number(query.lon);
+  validateCoords(lat, lon);
+  const hours = query.hours == null ? 24 : Number(query.hours);
+  if (!Number.isFinite(hours) || hours < 1 || hours > 168) {
+    throw new BadRequestError("invalid_hours", "Query param 'hours' must be a number between 1 and 168.");
+  }
+  const start = query.start ? String(query.start) : undefined;
+  if (start !== undefined && Number.isNaN(new Date(start).getTime())) {
+    throw new BadRequestError("invalid_start", "'start' must be an ISO-8601 timestamp.");
+  }
+  return { lat, lon, hours, start };
+}
+
 /** Active NWS alerts for a point. Empty (with a reason) outside US jurisdictions. */
 async function fetchAlerts(lat: number, lon: number): Promise<{ alerts: Alert[]; status: string }> {
   try {
@@ -548,11 +569,7 @@ export function goSummary(windowHours: number, activity: string, alertStatus: st
   return `Go. Every hour of the ${windowHours}h window clears the ${activity} thresholds, and ${alertClause}.`;
 }
 
-/**
- * Go / no-go verdict for a point and a time window, with the reasoning that
- * produced it and alternative windows that would clear the same bar.
- */
-export async function decision(input: {
+export interface DecisionInput {
   lat: number;
   lon: number;
   start?: string;
@@ -560,7 +577,21 @@ export async function decision(input: {
   activity?: string;
   thresholds?: Partial<Thresholds>;
   lookaheadHours?: number;
-}): Promise<DecisionResult> {
+}
+
+/**
+ * Everything `POST /decision` checks about its input, before any upstream call:
+ * coordinates, activity, thresholds, window and look-ahead. Throws
+ * BadRequestError; the paywall runs it before taking payment.
+ */
+export function planDecision(input: DecisionInput): {
+  activity: string;
+  thresholds: Thresholds;
+  start: Date;
+  end: Date;
+  windowHours: number;
+  lookahead: number;
+} {
   validateCoords(input.lat, input.lon);
 
   const activity = (input.activity ?? "outdoor-event").toLowerCase();
@@ -568,8 +599,19 @@ export async function decision(input: {
   if (!profile) {
     throw new BadRequestError(
       "unknown_activity",
-      `Unknown activity "${activity}". Use one of: ${Object.keys(ACTIVITY_PROFILES).join(", ")} — or omit it and pass explicit thresholds.`,
+      `Unknown activity "${activity}". Use one of: ${Object.keys(ACTIVITY_PROFILES).join(", ")} - or omit it and pass explicit thresholds.`,
     );
+  }
+  for (const [key, value] of Object.entries(input.thresholds ?? {})) {
+    if (!(key in profile)) {
+      throw new BadRequestError(
+        "invalid_thresholds",
+        `Unknown threshold "${key}". Use any of: ${Object.keys(profile).join(", ")}.`,
+      );
+    }
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      throw new BadRequestError("invalid_thresholds", `Threshold "${key}" must be a finite number.`);
+    }
   }
   const thresholds: Thresholds = { ...profile, ...(input.thresholds ?? {}) };
 
@@ -588,7 +630,19 @@ export async function decision(input: {
   if (windowHours > 72) {
     throw new BadRequestError("window_too_long", "The decision window may not exceed 72 hours.");
   }
+  if (input.lookaheadHours !== undefined && !Number.isFinite(input.lookaheadHours)) {
+    throw new BadRequestError("invalid_lookahead", "'lookaheadHours' must be a number.");
+  }
   const lookahead = Math.min(Math.max(input.lookaheadHours ?? 48, windowHours), 160);
+  return { activity, thresholds, start, end, windowHours, lookahead };
+}
+
+/**
+ * Go / no-go verdict for a point and a time window, with the reasoning that
+ * produced it and alternative windows that would clear the same bar.
+ */
+export async function decision(input: DecisionInput): Promise<DecisionResult> {
+  const { activity, thresholds, start, end, windowHours, lookahead } = planDecision(input);
 
   // One forecast pull covers both the window and the search for alternatives.
   const fc = await forecast(input.lat, input.lon, {
