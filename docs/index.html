@@ -119,16 +119,16 @@ npm run dev</code></pre>
 
   <section>
     <h2>Two rails, one price</h2>
-    <p>The 402 challenge advertises both. Your client picks whichever it can sign.</p>
+    <p>The x402 v2 challenge (<code>PAYMENT-REQUIRED</code>) advertises both, with CAIP-2 network ids. Your client picks whichever it can sign. One facilitator settles both rails; the payment settles only after the route answers.</p>
     <div class="rails">
       <div class="rail">
         <h3>USDC on Base</h3>
-        <div>network <code>base-sepolia</code> · <code>base</code> on mainnet</div>
+        <div>network <code>eip155:84532</code> (Base Sepolia) · <code>eip155:8453</code> on mainnet</div>
         <div class="addr">0x40252CFDF8B20Ed757D61ff157719F33Ec332402</div>
       </div>
       <div class="rail">
         <h3>USDC on Solana</h3>
-        <div>network <code>solana</code> · <code>solana-devnet</code> on devnet</div>
+        <div>network <code>solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1</code> (Devnet) · <code>solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp</code> on mainnet</div>
         <div class="addr">WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW</div>
       </div>
     </div>
@@ -136,7 +136,7 @@ npm run dev</code></pre>
 
   <section>
     <h2>How a paid call works</h2>
-    <svg class="flow" viewBox="0 0 720 132" role="img" aria-label="Flow: request returns 402, client signs a payment on either rail, facilitator settles, server returns 200 with the artifact">
+    <svg class="flow" viewBox="0 0 720 132" role="img" aria-label="Flow: request returns 402, client signs a payment on either rail, facilitator verifies it, server returns 200 with the artifact and settles">
       <defs>
         <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
           <path d="M0,0 L10,5 L0,10 z" fill="#5b6472"/>
@@ -156,24 +156,26 @@ npm run dev</code></pre>
       <g font-size="13" font-weight="700" fill="#0052ff" text-anchor="middle">
         <text x="78" y="40">1 · 402</text>
         <text x="256" y="40">2 · Sign</text>
-        <text x="434" y="40">3 · Settle</text>
+        <text x="434" y="40">3 · Verify</text>
         <text x="627" y="40">4 · 200</text>
       </g>
       <g font-size="11" fill="#5b6472" text-anchor="middle">
         <text x="78" y="58">Server quotes both rails</text>
         <text x="256" y="58">Client signs Base or Solana</text>
-        <text x="434" y="58">Facilitator verifies on-chain</text>
-        <text x="627" y="58">Artifact in the body + receipt</text>
+        <text x="434" y="58">Facilitator checks the payment</text>
+        <text x="627" y="58">Artifact, then settle + receipt</text>
       </g>
     </svg>
   </section>
 
   <section>
     <h2>Quickstart (agent side)</h2>
-    <pre><code>import { wrapFetchWithPayment, createSigner } from "x402-fetch";
+    <pre><code>import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { privateKeyToAccount } from "viem/accounts";
 
-const signer = await createSigner("base-sepolia", process.env.PRIVATE_KEY!);
-const payFetch = wrapFetchWithPayment(fetch, signer);
+const client = new x402Client().register("eip155:*", new ExactEvmScheme(privateKeyToAccount(process.env.PRIVATE_KEY)));
+const payFetch = wrapFetchWithPayment(fetch, client);
 
 const res = await payFetch(
   "http://localhost:4024/forecast?lat=47.6062&amp;lon=-122.3321&amp;hours=6"

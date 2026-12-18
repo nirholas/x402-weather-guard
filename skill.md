@@ -17,33 +17,37 @@ There is nothing to poll and nothing to collect later.
 
 ## Payment
 
-This service speaks **x402** (HTTP 402 Payment Required, <https://x402.org>).
+This service speaks **x402 v2** (HTTP 402 Payment Required, <https://x402.org>).
 
 **Pay in USDC on Base or Solana — your client picks the rail.**
 
-| Rail | Network | Asset | payTo |
+| Rail | Network (CAIP-2, default) | Asset | payTo |
 |------|---------|-------|-------|
-| EVM | `base-sepolia` (`base` on mainnet) | USDC | `0x40252CFDF8B20Ed757D61ff157719F33Ec332402` |
-| Solana | `solana` (`solana-devnet` on devnet) | USDC | `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW` |
+| EVM | `eip155:84532` Base Sepolia (`eip155:8453` Base with `NETWORK=base`) | USDC | `0x40252CFDF8B20Ed757D61ff157719F33Ec332402` |
+| Solana | `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` Devnet (`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` mainnet with `NETWORK=base`) | USDC | `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW` |
 
-Facilitator: `https://x402.org/facilitator` (verifies and settles both rails).
+Facilitator: one for both rails, `https://x402.org/facilitator` on testnets and `https://facilitator.payai.network` on mainnet. `GET /.well-known/x402` lists the rails a running server accepts.
 
 Flow:
 
-1. Call the endpoint with no `X-PAYMENT` header. You get **402** with an
-   `accepts` array holding **both** rails.
-2. Pick a rail, sign the payment, and put the base64 payload in `X-PAYMENT`.
-3. Repeat the request. You get **200** with the artifact, and a settlement
-   receipt in the `X-PAYMENT-RESPONSE` header (base64 JSON:
-   `{ success, rail, network, transaction, payer, amount, asset }`).
+1. Call the endpoint with no `PAYMENT-SIGNATURE` header. You get **402** with the
+   `PaymentRequired` object in the `PAYMENT-REQUIRED` header (base64) and the
+   body; its `accepts` array holds **both** rails.
+2. Pick a rail, sign the payment, and put the base64 x402 v2 payload in `PAYMENT-SIGNATURE`.
+3. Repeat the request. The server verifies the payment, answers, and settles only
+   if the answer is below 400. You get **200** with the artifact, and a settlement
+   receipt in the `PAYMENT-RESPONSE` header (base64 x402 v2 `SettleResponse`:
+   `{ success, transaction, network, payer }`).
 
-Use `x402-fetch` (EVM), a Solana x402 client, or any x402-aware HTTP client —
-the wire format is the standard one.
+Use any x402 v2 client, for example `@x402/fetch` with `@x402/evm` (EVM) or
+`@x402/svm` (Solana). v1 clients (`x402-fetch` 1.x) are refused with a 402.
 
 ```ts
-import { wrapFetchWithPayment, createSigner } from "x402-fetch";
-const signer = await createSigner("base-sepolia", process.env.PRIVATE_KEY!);
-const pay = wrapFetchWithPayment(fetch, signer);
+import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { privateKeyToAccount } from "viem/accounts";
+const client = new x402Client().register("eip155:*", new ExactEvmScheme(privateKeyToAccount(process.env.PRIVATE_KEY as `0x${string}`)));
+const pay = wrapFetchWithPayment(fetch, client);
 const res = await pay("{BASE_URL}/forecast?lat=47.6062&lon=-122.3321&hours=6");
 const artifact = await res.json();
 ```
@@ -326,7 +330,7 @@ Go / risky / no-go verdict for a plan, with reasoning and alternative windows
 
 ## Error codes
 
-Every 400 is returned before the payment is verified or settled, so a request that fails validation is not charged. A 502 comes after settlement.
+Every 400 is returned before the payment is verified or settled, so a request that fails validation is not charged. A 502 is not charged either: the payment settles only after an answer below 400.
 
 | HTTP | `error` | Meaning |
 |------|---------|---------|
@@ -339,9 +343,10 @@ Every 400 is returned before the payment is verified or settled, so a request th
 | 400 | `window_too_long` | The decision window exceeds 72 hours. |
 | 400 | `invalid_thresholds` | A `thresholds` value is not a finite number, or names a threshold that does not exist. |
 | 400 | `invalid_lookahead` | `lookaheadHours` is not a number. |
-| 502 | `upstream_error` | Open-Meteo failed or timed out. The payment has already settled: there is no refund. |
-| 402 | — | Payment required or rejected. Body carries `accepts` (both rails) and an `error` reason. |
+| 502 | `upstream_error` | Open-Meteo failed or timed out. Not charged: the payment is not settled. |
+| 402 | — | Payment required or rejected, or settlement failed. `PAYMENT-REQUIRED` header and body carry `accepts` (both rails) and an `error` reason. |
 | 503 | `no_payment_rail_configured` | Server has neither a valid EVM nor Solana payTo. |
+| 503 | `facilitator_unavailable` | The facilitator's `/supported` list could not be read, so no 402 could be built. |
 
 ## Data source
 

@@ -10,13 +10,18 @@ invoice, and hands the artifact straight back to the model.
 // mcp-x402-weather-guard.ts
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { createSigner, wrapFetchWithPayment } from "x402-fetch";
+import { x402Client, wrapFetchWithPayment } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { privateKeyToAccount } from "viem/accounts";
 import { z } from "zod";
 
 const BASE_URL = process.env.WEATHER_GUARD_URL ?? "http://localhost:4024";
 
-const signer = await createSigner("base-sepolia", process.env.PRIVATE_KEY!);
-const payFetch = wrapFetchWithPayment(fetch, signer);
+const client = new x402Client().register(
+  "eip155:*",
+  new ExactEvmScheme(privateKeyToAccount(process.env.PRIVATE_KEY as `0x${string}`)),
+);
+const payFetch = wrapFetchWithPayment(fetch, client);
 
 const server = new McpServer({ name: "x402-weather-guard", version: "0.1.0" });
 
@@ -89,30 +94,30 @@ await server.connect(new StdioServerTransport());
 
 ## Spending caps
 
-Each GET /forecast call costs $0.001. Wrap `payFetch` with a
-budget so a runaway loop cannot drain the wallet:
+Each GET /forecast call costs $0.001. Give the client a budget so a runaway
+loop cannot drain the wallet. x402 v2 receipts (`PAYMENT-RESPONSE`) carry no
+amount, so count the requirement's `amount` before each payment is signed:
 
 ```ts
-let spentMicros = 0;
-const CAP_MICROS = 1_000_000; // $1.00
+let spentMicros = 0n;
+const CAP_MICROS = 1_000_000n; // $1.00 in USDC atomic units
 
-const cappedFetch: typeof fetch = async (input, init) => {
-  if (spentMicros >= CAP_MICROS) throw new Error("x402 spend cap reached");
-  const res = await payFetch(input, init);
-  const receipt = res.headers.get("X-PAYMENT-RESPONSE");
-  if (receipt) {
-    const { amount } = JSON.parse(Buffer.from(receipt, "base64").toString());
-    spentMicros += Number(amount ?? 0);
-  }
-  return res;
-};
+// Runs before every payment is signed; returning abort stops the payment.
+client.onBeforePaymentCreation(async ({ selectedRequirements }) => {
+  const amount = BigInt(selectedRequirements.amount);
+  if (spentMicros + amount > CAP_MICROS) return { abort: true, reason: "x402 spend cap reached" };
+  spentMicros += amount;
+});
 ```
+
+This counts what you signed. The server settles only answers below 400, so a
+rejected request uses budget here without costing USDC.
 
 ## Notes
 
 - The tool descriptions above come from [`skill.md`](../skill.md) — keep them in
   sync so the model knows exactly what it is buying.
-- Paying on Solana instead? Swap `x402-fetch` for a Solana x402 client; the 402
-  challenge already advertises the `solana` rail, so nothing on this
-  server changes.
+- Paying on Solana instead? Register `ExactSvmScheme` from `@x402/svm/exact/client`
+  for `"solana:*"` on the same client; the 402 challenge already advertises the
+  Solana rail, so nothing on this server changes.
 - Discovery for autonomous agents: [`/.well-known/x402`](../public/.well-known/x402).

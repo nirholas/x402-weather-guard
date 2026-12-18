@@ -7,17 +7,22 @@ All paid routes return the purchased artifact in the **200 response body**.
 
 ## Payment
 
-Every paid route answers an unpaid request with **402** and an `accepts` array
-holding both rails:
+The service speaks x402 v2. Every paid route answers an unpaid request with
+**402** and the `PaymentRequired` object in the `PAYMENT-REQUIRED` header
+(base64) and the body. Its `accepts` array holds both rails, with CAIP-2
+network ids:
 
-| Rail | Network | Asset | payTo |
+| Rail | Network (default) | Asset | payTo |
 |------|---------|-------|-------|
-| EVM | `base-sepolia` (`base` on mainnet) | USDC | `0x40252CFDF8B20Ed757D61ff157719F33Ec332402` |
-| Solana | `solana` (`solana-devnet` on devnet) | USDC | `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW` |
+| EVM | `eip155:84532` Base Sepolia (`eip155:8453` Base with `NETWORK=base`) | USDC | `0x40252CFDF8B20Ed757D61ff157719F33Ec332402` |
+| Solana | `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` Devnet (`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` mainnet with `NETWORK=base`) | USDC | `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW` |
 
-Prices are quoted in USDC base units (6 decimals) as `maxAmountRequired`.
-On success the response carries `X-PAYMENT-RESPONSE`: base64 JSON with
-`{ success, rail, network, transaction, payer, amount, asset }`.
+Prices are quoted in USDC atomic units (6 decimals) as `amount`. The route's
+input and output schema are in `extensions.bazaar`. Pay by retrying with a
+`PAYMENT-SIGNATURE` header. The server verifies the payment, answers, and
+settles only if the answer is below 400; a 400 or 502 is not charged. On success
+the response carries `PAYMENT-RESPONSE`: the facilitator's base64 x402 v2
+`SettleResponse`, `{ success, transaction, network, payer }`.
 
 ---
 
@@ -37,7 +42,7 @@ On success the response carries `X-PAYMENT-RESPONSE`: base64 JSON with
 ### Example request
 
 ```bash
-curl -s -H "X-PAYMENT: <base64 payload>" "http://localhost:4024/forecast?lat=47.6062&lon=-122.3321&hours=6"
+curl -s -H "PAYMENT-SIGNATURE: <base64 payload>" "http://localhost:4024/forecast?lat=47.6062&lon=-122.3321&hours=6"
 ```
 
 ### Response `200 application/json`
@@ -144,8 +149,8 @@ curl -s -H "X-PAYMENT: <base64 payload>" "http://localhost:4024/forecast?lat=47.
 | 400 | `invalid_longitude` | `lon` missing or outside -180…180. Rejected before payment is taken. |
 | 400 | `invalid_start` | `start` is not an ISO-8601 timestamp. Rejected before payment is taken. |
 | 400 | `invalid_hours` | `hours` outside 1…168. Rejected before payment is taken. |
-| 502 | `upstream_error` | Open-Meteo failed or timed out. The payment has already settled: there is no refund. |
-| 402 | — | No or invalid `X-PAYMENT`. Body carries `accepts` with both rails. |
+| 502 | `upstream_error` | Open-Meteo failed or timed out. Not charged: the payment is not settled. |
+| 402 | — | No or invalid `PAYMENT-SIGNATURE`. Body carries `accepts` with both rails. |
 | 502 | `upstream_error` | The upstream data source failed or timed out. |
 
 ---
@@ -181,7 +186,7 @@ curl -s -H "X-PAYMENT: <base64 payload>" "http://localhost:4024/forecast?lat=47.
 ### Example request
 
 ```bash
-curl -s -H "X-PAYMENT: <base64 payload>" -X POST "http://localhost:4024/decision" \
+curl -s -H "PAYMENT-SIGNATURE: <base64 payload>" -X POST "http://localhost:4024/decision" \
   -H 'content-type: application/json' \
   -d '{"lat":47.6062,"lon":-122.3321,"start":"2026-08-07T23:00:00Z","end":"2026-08-08T02:00:00Z","activity":"drone-flight"}'
 ```
@@ -329,8 +334,8 @@ One `blocking` breach is enough for **no-go**; several `marginal` ones, or any a
 | 400 | `window_too_long` | Window exceeds 72 hours. Rejected before payment is taken. |
 | 400 | `invalid_thresholds` | A `thresholds` value is not a finite number, or names a threshold that does not exist. Rejected before payment is taken. |
 | 400 | `invalid_lookahead` | `lookaheadHours` is not a number. Rejected before payment is taken. |
-| 502 | `upstream_error` | Open-Meteo failed or timed out. The payment has already settled: there is no refund. |
-| 402 | — | No or invalid `X-PAYMENT`. Body carries `accepts` with both rails. |
+| 502 | `upstream_error` | Open-Meteo failed or timed out. Not charged: the payment is not settled. |
+| 402 | — | No or invalid `PAYMENT-SIGNATURE`. Body carries `accepts` with both rails. |
 | 502 | `upstream_error` | The upstream data source failed or timed out. |
 
 

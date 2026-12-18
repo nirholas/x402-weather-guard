@@ -33,29 +33,29 @@ Requires Node `^22.20.0 || >=24.5.0`. `npm test` runs the suite.
 
 ## What the 402 asks for
 
-An unpaid request returns `402` with an `accepts` array for both rails: scheme `exact`, USDC with 6 decimals (so $0.001 is `1000` and $0.002 is `2000` base units), `maxTimeoutSeconds` 120. A request with no parameters still gets the 402, so a catalog crawler can read the price.
+The service speaks x402 v2. An unpaid request returns `402` with the `PaymentRequired` object in the `PAYMENT-REQUIRED` header (base64) and as the JSON body. Its `accepts` array covers both rails: scheme `exact`, CAIP-2 network ids, USDC with 6 decimals in `amount` (so $0.001 is `1000` and $0.002 is `2000` atomic units), `maxTimeoutSeconds` 120. The route's input and output schema travel in `extensions.bazaar`. A request with no parameters still gets the 402, so a catalog crawler can read the price. Pay by retrying with a `PAYMENT-SIGNATURE` header; the receipt comes back in `PAYMENT-RESPONSE`. A v1 `X-PAYMENT` header is refused with a 402 that says so.
 
-| Rail | Network | How to change |
+| Rail | Network (default) | How to change |
 |---|---|---|
-| EVM | `base-sepolia` | `NETWORK=base` for Base mainnet |
-| Solana | **`solana` (mainnet) when `SOLANA_NETWORK` is unset or `mainnet-beta`, including with the shipped `.env.example`** | `SOLANA_NETWORK=devnet` for `solana-devnet` |
+| EVM | `eip155:84532` (Base Sepolia) | `NETWORK=base` (or `eip155:8453`) for Base mainnet |
+| Solana | follows `NETWORK`: `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` (Devnet) with Base Sepolia, `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` (mainnet) with Base | `SOLANA_NETWORK=devnet` or `mainnet-beta` (or a CAIP-2 id) |
 
-Both rails share one facilitator, `FACILITATOR_URL`, default `https://x402.org/facilitator`. That facilitator lists only test networks (checked 2026-12-10), so the default Solana mainnet entry cannot be verified by it. Use `SOLANA_NETWORK=devnet` with the default facilitator, or point `FACILITATOR_URL` at one that supports the networks you enable. The Solana fee payer defaults to the x402.org facilitator's sponsor (`SOLANA_FEE_PAYER` overrides it), so a payer needs USDC but no SOL.
+Both rails default to testnets and share one facilitator, `FACILITATOR_URL`: `https://x402.org/facilitator` when both rails are testnets (it settles only Base Sepolia and Solana Devnet), `https://facilitator.payai.network` otherwise (free, no key). At startup the server reads the facilitator's `/supported` list and leaves out any rail it cannot settle. The Solana fee payer comes from that list too, so a payer needs USDC but no SOL.
 
 ## Configuration
 
 | Variable | Default | Effect |
 |---|---|---|
 | `PAY_TO_ADDRESS`, `SOLANA_PAY_TO_ADDRESS` | suite demo addresses | Where USDC goes. Set your own to receive it. A rail whose address is invalid is switched off |
-| `NETWORK`, `SOLANA_NETWORK` | `base-sepolia`, mainnet | See above |
-| `FACILITATOR_URL` | `https://x402.org/facilitator` | One facilitator for both rails |
-| `SOLANA_FEE_PAYER`, `SOLANA_RPC_URL` | facilitator sponsor, public mainnet RPC | Fee payer and RPC for the optional browser Solana checkout |
+| `NETWORK`, `SOLANA_NETWORK` | `base-sepolia`; Solana follows `NETWORK` (Devnet) | See above |
+| `FACILITATOR_URL` | x402.org on testnets, PayAI on mainnet | One facilitator for both rails |
+| `SOLANA_RPC_URL` | public mainnet RPC | RPC for the optional browser Solana checkout |
 | `CONTACT_EMAIL` | the author's address | Sent in the User-Agent to NWS, which asks automated callers to identify themselves. Set your own before deploying |
 | `PUBLIC_BASE_URL`, `PORT` | derived from the request, `4024` | Base URL in the 402 `resource` field, listen port |
 
 ## Known limitations
 
-- **Bad input is not charged, upstream failures are.** Missing or out-of-range coordinates, a bad `hours`, `start`, `end`, `activity`, `thresholds` or `lookaheadHours`, and an over-long window are answered 400 before the payment is verified, so nothing settles. Once a payment has settled, an Open-Meteo outage or timeout still returns 502 with no refund path.
+- **You pay only for an answer.** Missing or out-of-range coordinates, a bad `hours`, `start`, `end`, `activity`, `thresholds` or `lookaheadHours`, and an over-long window are answered 400 before the payment is even verified. A valid request is verified, answered, and settled only if the answer is below 400, so an Open-Meteo outage or timeout (502) is not charged either. If settlement itself fails you get a 402 instead of the forecast.
 - **Alerts are US only.** NWS covers US jurisdictions. Elsewhere `alerts` is empty and `alertStatus` says so; a NWS failure never fails the request, it is reported in `alertStatus` and the verdict text says alerts were not checked.
 - **Thresholds are defaults, not guarantees.** The six profiles are the author's reasonable starting points. Override them with `thresholds` for anything safety critical, and treat `confidence` as a heuristic that falls with lead time, not a calibrated probability.
 - **Upstream terms apply.** Open-Meteo and NWS are free and keyless; check their terms of use before running this commercially.
@@ -76,10 +76,10 @@ No. The only optional setting for data is `CONTACT_EMAIL`, which NWS asks every 
 Each hour of your window is compared with the activity's thresholds. Any blocking breach (for example a gust far over the limit) or a Severe or Extreme NWS alert gives `no-go`; any other breach or alert gives `risky`; none gives `go`. `GET /profiles` shows every threshold for free.
 
 ### What if my request is invalid, do I still pay?
-Not for input errors: they are rejected with a 400 before the payment is verified. You do pay if the payment settles and Open-Meteo then fails (502). See Known limitations.
+No. Input errors are rejected with a 400 before the payment is verified, and an Open-Meteo failure (502) is not settled: the server settles only after it has answered below 400.
 
 ### Which payment networks work?
-USDC on Base (`base-sepolia` default, `base`) and USDC on Solana (`solana` or `solana-devnet`), chosen by the client from `accepts`. Check the facilitator note above before enabling Solana mainnet.
+USDC on Base (Base Sepolia by default, `eip155:84532`) and USDC on Solana (Devnet by default; both move to mainnet with `NETWORK=base`), chosen by the client from `accepts`. Any x402 v2 client works, for example `@x402/fetch`. v1 clients (`x402-fetch` 1.x) are refused with a 402 that asks for `PAYMENT-SIGNATURE`.
 
 ### How does an AI agent use it?
 Read [skill.md](skill.md) or `GET /.well-known/x402`, then call the routes with an x402 client. [examples/agent-client.ts](examples/agent-client.ts) does a paid call, [examples/mcp-tool.md](examples/mcp-tool.md) wraps both routes as MCP tools, and the repo ships a Claude Code plugin under `plugins/x402-weather-guard`.

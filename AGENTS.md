@@ -14,9 +14,10 @@ x402-weather-guard is a TypeScript Express service that sells weather forecasts 
 ## Repository layout
 
 - `src/server.ts`: Express app, route table with prices and pre-payment `validate` hooks, handlers
-- `src/payments.ts`: dual-rail x402 paywall (one facilitator for both rails; runs a route's `validate` hook, then verifies and settles, then calls the handler; Solana is mainnet unless `SOLANA_NETWORK=devnet`)
+- `src/payments.ts`: dual-rail x402 v2 paywall (one facilitator for both rails; runs a route's `validate` hook, verifies, calls the handler, and settles only if it answered below 400)
+- `src/x402.ts`: shared x402 v2 protocol layer on the official `@x402/*` packages (rails from env with Solana following `NETWORK`, CAIP-2 networks, headers, facilitator client, live `/.well-known/x402`); shared verbatim across the Suite
 - `src/service.ts`: Open-Meteo and NWS clients, `parseForecastQuery`, `planDecision` (all input validation), activity profiles, verdict logic
-- `src/schemas.ts`: route schemas copied into each 402
+- `src/schemas.ts`: route schemas published in each 402 as the Bazaar extension
 - `tests/`: `go-summary.test.ts` (pure) and `paid-validation.test.ts` (starts the server against a local stub facilitator and counts settlements)
 - `public/`: landing page, `/.well-known/x402`; `docs/`: GitHub Pages site (legacy build from `main:/docs`)
 - `examples/`, `plugins/`: agent client, curl and MCP walkthroughs, Claude Code plugin
@@ -42,7 +43,7 @@ cp .env.example .env   # optional
 
 ## Rules
 
-- Any check that can reject a request as a 400 belongs in `parseForecastQuery` or `planDecision` so the paywall runs it before settling. A request that fails validation must never be charged. Add a case to `tests/paid-validation.test.ts` for each new check.
+- Any check that can reject a request as a 400 belongs in `parseForecastQuery` or `planDecision` so the paywall runs it before verifying the payment. A request that fails validation must never be charged. Add a case to `tests/paid-validation.test.ts` for each new check.
 - Never return invented weather data when an upstream fails: respond 502. A NWS failure degrades to `alertStatus`, never to a failed request.
 - Run `npm test` and `npm run typecheck` before finishing a change.
 

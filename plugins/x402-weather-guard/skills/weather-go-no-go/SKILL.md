@@ -16,7 +16,7 @@ npm install
 npm run dev        # tsx src/server.ts, listens on PORT (default 4024)
 ```
 
-Do not run it from a directory you do not trust. Review `.env.example` first. Every value has a working default. The relevant variables are `PORT`, `PAY_TO_ADDRESS` (EVM receive address), `SOLANA_PAY_TO_ADDRESS`, `NETWORK` (`base-sepolia` default, or `base`), `SOLANA_NETWORK` (`mainnet-beta` default, or `devnet`), `FACILITATOR_URL` (default `https://x402.org/facilitator`), `PUBLIC_BASE_URL` and `CONTACT_EMAIL` (sent to NWS in the User-Agent). The shipped receive addresses are the owner's, so replace them to be paid yourself.
+Do not run it from a directory you do not trust. Review `.env.example` first. Every value has a working default. The relevant variables are `PORT`, `PAY_TO_ADDRESS` (EVM receive address), `SOLANA_PAY_TO_ADDRESS`, `NETWORK` (`base-sepolia` default, or `base`), `SOLANA_NETWORK` (follows `NETWORK` by default: Devnet with `base-sepolia`), `FACILITATOR_URL` (one facilitator for both rails; default `https://x402.org/facilitator` on testnets, `https://facilitator.payai.network` on mainnet), `PUBLIC_BASE_URL` and `CONTACT_EMAIL` (sent to NWS in the User-Agent). The shipped receive addresses are the owner's, so replace them to be paid yourself.
 
 ## Free routes (no payment)
 
@@ -27,16 +27,16 @@ Do not run it from a directory you do not trust. Review `.env.example` first. Ev
 
 ## Paid routes
 
-Called with no `X-PAYMENT` header, each returns HTTP 402 with an `accepts` array that lists both rails (USDC on Base and on Solana). Calling without payment is safe and shows the price.
+Called with no `PAYMENT-SIGNATURE` header, each returns HTTP 402 with an `accepts` array that lists both rails (USDC on Base and on Solana). Calling without payment is safe and shows the price.
 
 - `GET /forecast`, $0.001. Query: `lat` (-90 to 90), `lon` (-180 to 180), `hours` (1-168, default 24), `start` (ISO-8601, default now). Returns hourly temperature, feels-like, precipitation probability and amount, wind, gusts, cloud cover, visibility, conditions and any active alerts.
 - `POST /decision`, $0.002. JSON body: `lat`, `lon`, `start`, `end` (default start plus 3 hours, at most 72 hours long), `activity` (a profile name), `thresholds` (overrides such as `maxWindKph`, `maxGustKph`, `maxPrecipProbabilityPct`, `maxPrecipMm`, `minTempC`, `maxTempC`, `minVisibilityM`) and `lookaheadHours` (up to 160, default 48). Returns `verdict` (`go`, `risky` or `no-go`), `summary`, `reasoning`, `worstHour`, `alerts` and up to five `alternativeWindows`.
 
-Errors: 400 with `invalid_latitude`, `invalid_longitude`, `invalid_hours`, `unknown_activity`, `invalid_start`, `invalid_window` or `window_too_long`; 502 `upstream_error` when Open-Meteo fails (nothing settles); 500 `no_payment_rail_configured`.
+Errors: 400 with `invalid_latitude`, `invalid_longitude`, `invalid_hours`, `unknown_activity`, `invalid_start`, `invalid_window` or `window_too_long`; 502 `upstream_error` when Open-Meteo fails (nothing settles); 503 `no_payment_rail_configured` or `facilitator_unavailable`. A 400 or 502 is not charged.
 
 ## Paying
 
-A paid call spends real USDC. Before sending a payment, show the user the route, price, network and `payTo` address, and wait for an explicit yes. The client signs the 402 challenge and retries with the base64 payload in `X-PAYMENT`. The 200 body is the result, and the settlement receipt is in the `X-PAYMENT-RESPONSE` header. The repo's `examples/agent-client.ts` (`npm run client`, needs `PRIVATE_KEY`) shows an `x402-fetch` client on Base Sepolia. Never print or store a private key.
+A paid call spends real USDC. Before sending a payment, show the user the route, price, network and `payTo` address, and wait for an explicit yes. The service speaks x402 v2: the client signs the 402 challenge (from the `PAYMENT-REQUIRED` header; networks are CAIP-2 ids such as `eip155:84532`) and retries with the base64 payload in `PAYMENT-SIGNATURE`. The 200 body is the result, and the settlement receipt is in the `PAYMENT-RESPONSE` header; the payment settles only after an answer below 400. The repo's `examples/agent-client.ts` (`npm run client`, needs `PRIVATE_KEY`) shows an `@x402/fetch` client on Base Sepolia. Never print or store a private key.
 
 ## Worked example
 

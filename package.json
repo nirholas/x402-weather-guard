@@ -1,6 +1,6 @@
 {
   "name": "x402-weather-guard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Agents get hourly forecasts (Open-Meteo, NWS alerts) and go/risky/no-go weather verdicts with alternative windows over x402, paid in USDC on Base or Solana.",
   "license": "Apache-2.0",
   "author": "nirholas <nichxbt@gmail.com>",
@@ -45,10 +45,12 @@
     "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {
+    "@x402/core": "^2.34.0",
+    "@x402/evm": "^2.34.0",
+    "@x402/extensions": "^2.34.0",
+    "@x402/svm": "^2.34.0",
     "dotenv": "^18.0.10",
-    "express": "^5.3.0",
-    "x402": "^1.2.0",
-    "x402-express": "^1.2.0"
+    "express": "^5.3.0"
   },
   "optionalDependencies": {
     "@three-ws/x402-payment-modal": "^1.2.1"
@@ -56,10 +58,10 @@
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
+    "@x402/fetch": "^2.34.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "viem": "^2.58.10",
-    "x402-fetch": "^1.2.0"
+    "viem": "^2.58.10"
   },
   "engines": {
     "node": "^22.20.0 || >=24.5.0"

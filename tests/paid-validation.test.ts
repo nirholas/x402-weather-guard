@@ -7,7 +7,7 @@ import { after, before, test } from "node:test";
 /**
  * A paid request that the handler would reject with a 400 must never reach the
  * facilitator's /settle. The server runs as a child process against a local
- * facilitator that approves every payment and counts settlements.
+ * x402 v2 facilitator that approves every payment and counts settlements.
  */
 
 let facilitator: Server;
@@ -16,31 +16,64 @@ let base = "";
 let settled = 0;
 let verified = 0;
 
-const PAYMENT = Buffer.from(
-  JSON.stringify({
-    x402Version: 1,
-    scheme: "exact",
-    network: "base-sepolia",
-    payload: {
-      signature: `0x${"11".repeat(65)}`,
-      authorization: {
-        from: "0x1111111111111111111111111111111111111111",
-        to: "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
-        value: "1000",
-        validAfter: "0",
-        validBefore: "99999999999",
-        nonce: `0x${"22".repeat(32)}`,
-      },
-    },
-  }),
-).toString("base64");
+/** x402 v2 PaymentPayload for the EVM requirement the server advertises for `path`. */
+async function paymentFor(path: string, init: RequestInit): Promise<string> {
+  const res = await fetch(`${base}${path}`, { ...init, headers: { "content-type": "application/json" } });
+  const header = res.headers.get("payment-required");
+  assert.ok(header, "402 must carry PAYMENT-REQUIRED");
+  const required = JSON.parse(Buffer.from(header, "base64").toString("utf8")) as {
+    x402Version: number;
+    resource: unknown;
+    accepts: Array<{ network: string }>;
+  };
+  assert.equal(required.x402Version, 2);
+  const accepted = required.accepts.find((a) => a.network === "eip155:84532");
+  assert.ok(accepted, "the Base Sepolia rail is offered");
+  return Buffer.from(
+    JSON.stringify({
+      x402Version: 2,
+      resource: required.resource,
+      accepted,
+      payload: PAYLOAD,
+    }),
+  ).toString("base64");
+}
+
+/** A signed-looking EIP-3009 authorization; the local facilitator approves anything. */
+const PAYLOAD = {
+  signature: `0x${"11".repeat(65)}`,
+  authorization: {
+    from: "0x1111111111111111111111111111111111111111",
+    to: "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
+    value: "1000",
+    validAfter: "0",
+    validBefore: "99999999999",
+    nonce: `0x${"22".repeat(32)}`,
+  },
+};
 
 before(async () => {
   facilitator = createServer((req, res) => {
     req.resume();
     req.on("end", () => {
       res.setHeader("content-type", "application/json");
-      if (req.url?.endsWith("/verify")) {
+      if (req.url?.endsWith("/supported")) {
+        res.end(
+          JSON.stringify({
+            kinds: [
+              { x402Version: 2, scheme: "exact", network: "eip155:84532" },
+              {
+                x402Version: 2,
+                scheme: "exact",
+                network: "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+                extra: { feePayer: "CKPKJWNdJEqa81x7CkZ14BVPiY6y16Sxs7owznqtWYp5" },
+              },
+            ],
+            extensions: [],
+            signers: {},
+          }),
+        );
+      } else if (req.url?.endsWith("/verify")) {
         verified++;
         res.end(JSON.stringify({ isValid: true, payer: "0x1111111111111111111111111111111111111111" }));
       } else if (req.url?.endsWith("/settle")) {
@@ -48,7 +81,7 @@ before(async () => {
         res.end(
           JSON.stringify({
             success: true,
-            network: "base-sepolia",
+            network: "eip155:84532",
             transaction: `0x${"33".repeat(32)}`,
             payer: "0x1111111111111111111111111111111111111111",
           }),
@@ -91,13 +124,18 @@ after(async () => {
 });
 
 async function paid(path: string, init: RequestInit = {}) {
+  const payment = await paymentFor(path, init);
   verified = 0;
   settled = 0;
   const res = await fetch(`${base}${path}`, {
     ...init,
-    headers: { "x-payment": PAYMENT, "content-type": "application/json", ...(init.headers ?? {}) },
+    headers: { "payment-signature": payment, "content-type": "application/json", ...(init.headers ?? {}) },
   });
-  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  return {
+    status: res.status,
+    receipt: res.headers.get("payment-response"),
+    body: (await res.json()) as Record<string, unknown>,
+  };
 }
 
 const post = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) });
@@ -105,8 +143,17 @@ const post = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) })
 test("unpaid requests still get the 402 challenge, even with no parameters", async () => {
   const res = await fetch(`${base}/forecast`);
   assert.equal(res.status, 402);
-  const body = (await res.json()) as { accepts: unknown[] };
+  assert.ok(res.headers.get("payment-required"), "x402 v2 challenge header");
+  const body = (await res.json()) as { x402Version: number; accepts: unknown[] };
+  assert.equal(body.x402Version, 2);
   assert.ok(body.accepts.length > 0);
+});
+
+test("a v1 X-PAYMENT header gets a 402 asking for PAYMENT-SIGNATURE", async () => {
+  const res = await fetch(`${base}/forecast?lat=1&lon=1`, { headers: { "x-payment": "e30=" } });
+  assert.equal(res.status, 402);
+  const body = (await res.json()) as { error: string };
+  assert.match(body.error, /PAYMENT-SIGNATURE/);
 });
 
 const bad: Array<[string, string, RequestInit, string]> = [
@@ -152,8 +199,17 @@ for (const [name, path, init, code] of bad) {
   });
 }
 
-test("a valid paid request still settles", async () => {
-  const { status } = await paid("/forecast?lat=47.6&lon=-122.3&hours=1");
-  assert.equal(settled, 1);
+test("a valid paid request settles only if it is answered", async () => {
+  const { status, receipt } = await paid("/forecast?lat=47.6&lon=-122.3&hours=1");
   assert.ok(status === 200 || status === 502, `unexpected status ${status}`);
+  if (status === 200) {
+    // Answered: settled once, receipt in PAYMENT-RESPONSE.
+    assert.equal(settled, 1);
+    assert.ok(receipt, "a paid 200 carries PAYMENT-RESPONSE");
+  } else {
+    // Upstream unreachable (502): the buyer is not charged.
+    assert.equal(settled, 0, "an upstream failure must not be settled");
+    assert.equal(receipt, null);
+  }
+  assert.equal(verified, 1);
 });

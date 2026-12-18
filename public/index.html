@@ -63,7 +63,7 @@
 
   <p>No account, no API key, no subscription. Call a paid route without payment and you
   get <code>HTTP 402</code> plus a machine-readable challenge listing what it costs and how
-  to pay — USDC on Base (EVM) or Solana. Retry with an <code>X-PAYMENT</code> header and the
+  to pay — USDC on Base (EVM) or Solana. Retry with an <code>PAYMENT-SIGNATURE</code> header and the
   same request returns the artifact.</p>
 
   <h2>Routes</h2>
@@ -106,11 +106,12 @@
   </div>
 
   <h2>Call it</h2>
-<pre><code>npm i x402-fetch viem
+<pre><code>npm i @x402/fetch @x402/evm viem
 
-import { wrapFetchWithPayment } from "x402-fetch";
-const pay = wrapFetchWithPayment(fetch, wallet);
-const res = await pay("http://localhost:4024/health");</code></pre>
+import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+const pay = wrapFetchWithPayment(fetch, new x402Client().register("eip155:*", new ExactEvmScheme(account)));
+const res = await pay("http://localhost:4024/forecast?lat=47.6&amp;lon=-122.3&amp;hours=6");</code></pre>
 
   <h2>Machine-readable</h2>
   <ul>
